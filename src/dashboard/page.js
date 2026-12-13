@@ -72,12 +72,35 @@ export const HTML = `<!doctype html>
     </section>
 
     <section>
+      <h2>Brillo manual</h2>
+      <label>Brillo: <output id="manualValue">50</output>%
+        <input id="manual" type="range" min="1" max="100" value="50"></label>
+      <div class="row">
+        <button type="button" id="manualSet" class="primary">Aplicar brillo</button>
+        <button type="button" id="manualOff">Apagar</button>
+        <button type="button" id="resume">Volver a automático</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Cuánto atenúa el tiempo</h2>
+      <label>Cielo cubierto: <output id="cloudValue"></output>%
+        <input id="cloud" type="range" min="0" max="80" step="5"></label>
+      <label>Lluvia o nieve: <output id="rainValue"></output>%
+        <input id="rain" type="range" min="0" max="80" step="5"></label>
+      <label>Tormenta: <output id="stormValue"></output>%
+        <input id="storm" type="range" min="0" max="80" step="5"></label>
+      <div class="row">
+        <button type="button" id="saveLight" class="primary">Guardar atenuación</button>
+      </div>
+    </section>
+
+    <section>
       <h2>Estado</h2>
       <dl id="status"></dl>
       <div class="row">
         <button type="button" id="refresh">Actualizar</button>
         <button type="button" id="run">Ejecutar ahora</button>
-        <button type="button" id="resume">Volver a automático</button>
         <button type="button" id="logout">Salir</button>
       </div>
     </section>
@@ -106,6 +129,7 @@ button.primary, #login button { background: var(--accent); color: #fff; border-c
 button:disabled { opacity: .5; cursor: wait; }
 #login > * { margin-bottom: 10px; }
 #login button { display: block; }
+input[type=range] { padding: 0; border: 0; accent-color: var(--accent); }
 #map { height: 340px; border: 1px solid var(--line); border-radius: 8px; z-index: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }

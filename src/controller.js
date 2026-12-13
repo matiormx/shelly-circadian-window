@@ -1,13 +1,16 @@
 /** Orquesta un ciclo: sol + nubes -> estado del dimmer -> decisión -> orden -> KV. */
-import { targetBrightness } from "./brightness.js";
+import { NIGHT_ELEVATION, targetBrightness } from "./brightness.js";
 import { loadLocation } from "./location.js";
-import { decide } from "./override.js";
+import { decide, startOverride } from "./override.js";
 import { createShellyClient } from "./shelly/index.js";
 import { solarElevation } from "./solar.js";
 import { loadState, saveState } from "./state.js";
 import { getCloudCover } from "./weather.js";
 
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
+
+const deviceId = ({ mode, server, url, deviceId: id, channel }) =>
+  [mode, server || url, id, channel].join("|");
 
 function describeOverride(override) {
   if (!override) return null;
@@ -27,8 +30,7 @@ export async function runCycle(env, config, { preview = false, force = false, tr
     return { at: iso(now), trigger, preview, action: "skip", reason: "sin-ubicacion" };
   }
   const state = await loadState(env);
-  const { mode, server, url, deviceId, channel } = config.shelly;
-  const device = [mode, server || url, deviceId, channel].join("|");
+  const device = deviceId(config.shelly);
   if (state.device && state.device !== device) {
     Object.assign(state, { expected: null, uncertain: null, override: null, commandedAt: 0 });
   }
@@ -36,7 +38,7 @@ export async function runCycle(env, config, { preview = false, force = false, tr
 
   const elevation = solarElevation(new Date(now), location.latitude, location.longitude);
   const weather = await getCloudCover(location, state.weather, now);
-  const target = targetBrightness(elevation, weather.cloudCover, config.curve);
+  const target = targetBrightness(elevation, weather.cloudCover, config.curve, weather.condition);
   const phase = target > 0 ? "day" : "night";
   const desired = target > 0 ? { on: true, brightness: target } : { on: false, brightness: 0 };
   if (weather.fetchedAt) {
@@ -50,7 +52,7 @@ export async function runCycle(env, config, { preview = false, force = false, tr
     preview,
     dryRun: config.dryRun,
     solar: { elevation: Math.round(elevation * 100) / 100, phase },
-    weather: { cloudCover: weather.cloudCover, source: weather.source, error: weather.error },
+    weather: { cloudCover: weather.cloudCover, condition: weather.condition ?? "seco", source: weather.source, error: weather.error },
     target: desired,
   };
 
@@ -114,6 +116,28 @@ export async function runCycle(env, config, { preview = false, force = false, tr
   state.uncertain = null;
   state.commandedAt = Date.now();
   return finish("set", decision.reason);
+}
+
+/** Brillo elegido en el dashboard: se envía ya y cuenta como anulación manual. */
+export async function setManual(env, config, desired) {
+  if (config.dryRun) return { action: "skip", reason: "DRY_RUN activo" };
+  try {
+    await createShellyClient(config.shelly).setLight(desired);
+  } catch (error) {
+    return { action: "error", reason: "fallo-al-enviar", error: error.message };
+  }
+
+  const now = Date.now();
+  const location = await loadLocation(env, config);
+  const phase = location &&
+    solarElevation(new Date(now), location.latitude, location.longitude) >= NIGHT_ELEVATION
+    ? "day" : "night";
+  const state = await loadState(env);
+  state.device = deviceId(config.shelly);
+  state.override = startOverride(desired, phase, now, config.override, "dashboard");
+  state.commandedAt = now;
+  await saveState(env, state);
+  return { action: "set", reason: "manual", override: describeOverride(state.override) };
 }
 
 /** Borra la anulación manual y devuelve el control en el acto. */

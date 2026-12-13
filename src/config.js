@@ -80,6 +80,8 @@ export function loadConfig(env) {
       fullElevation: num(env, "FULL_ELEVATION_DEG", 30, 1, 90),
       gamma: num(env, "CURVE_GAMMA", 1, 0.1, 5),
       cloudMaxDimming: num(env, "CLOUD_MAX_DIMMING", 0.25, 0, 0.8),
+      rainDimming: num(env, "RAIN_DIMMING", 0.4, 0, 0.8),
+      stormDimming: num(env, "STORM_DIMMING", 0.55, 0, 0.8),
     },
     override: {
       mode: oneOf(env, "MANUAL_OVERRIDE_MODE", "either", ["timer", "cycle", "either"]),

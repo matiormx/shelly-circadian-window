@@ -10,11 +10,15 @@ export function clearSkyBrightness(elevation, curve) {
   return minBrightness + (maxBrightness - minBrightness) * smoothstep(x) ** gamma;
 }
 
-/** Aplica la nubosidad (0-100) y redondea. De día nunca baja del mínimo. */
-export function targetBrightness(elevation, cloudCover, curve) {
+/**
+ * Atenúa según nubes (proporcional) o lluvia/tormenta (fija): manda la mayor, no se suman.
+ * De día nunca baja del mínimo.
+ */
+export function targetBrightness(elevation, cloudCover, curve, condition = "seco") {
   const clear = clearSkyBrightness(elevation, curve);
   if (clear === 0) return 0;
   const clouds = Math.min(100, Math.max(0, cloudCover)) / 100;
-  const dimmed = clear * (1 - curve.cloudMaxDimming * clouds);
+  const byWeather = { lluvia: curve.rainDimming, tormenta: curve.stormDimming }[condition] ?? 0;
+  const dimmed = clear * (1 - Math.max(curve.cloudMaxDimming * clouds, byWeather));
   return Math.round(Math.max(curve.minBrightness, dimmed));
 }

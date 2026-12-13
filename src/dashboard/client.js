@@ -84,7 +84,10 @@ export const CLIENT_JS = `
     $("status").textContent = "";
     if (now.solar) row("Sol", now.solar.elevation + "\\u00b0 de elevación");
     if (now.weather) {
-      row("Nubes", now.weather.source === "sin-datos" ? "sin datos" : now.weather.cloudCover + "%");
+      row("Tiempo", now.weather.source === "sin-datos"
+        ? "sin datos"
+        : "nubes " + now.weather.cloudCover + "%" +
+          (now.weather.condition === "seco" ? "" : ", " + now.weather.condition));
     }
     if (now.target) row("Objetivo", light(now.target));
     if (now.actual) row("Dimmer", now.actual.online ? light(now.actual) : "desconectado");
@@ -116,11 +119,21 @@ export const CLIENT_JS = `
     return data;
   }
 
+  var LIGHT = ["cloud", "rain", "storm"];
+
+  function showValue(id) { $(id + "Value").textContent = $(id).value; }
+
+  async function loadLight() {
+    var data = await api("GET", "/api/light");
+    LIGHT.forEach(function (id) { $(id).value = data[id]; showValue(id); });
+  }
+
   async function open() {
     var location = (await api("GET", "/api/location")).location;
     $("login").hidden = true;
     $("panel").hidden = false;
     var shelly = await loadShelly();
+    await loadLight();
     createMap();
     map.invalidateSize();
     if (location) {
@@ -221,6 +234,37 @@ export const CLIENT_JS = `
       await api("PUT", "/api/location", { latitude: lat, longitude: lon });
       say("Ubicación guardada. Se aplica en el próximo ciclo.");
       await refresh();
+    });
+  });
+
+  LIGHT.concat("manual").forEach(function (id) {
+    $(id).addEventListener("input", function () { showValue(id); });
+  });
+
+  $("saveLight").addEventListener("click", function () {
+    var body = {};
+    LIGHT.forEach(function (id) { body[id] = Number($(id).value); });
+    guard(this, async function () {
+      await api("PUT", "/api/light", body);
+      say("Atenuación guardada. Se aplica en el próximo ciclo.");
+    });
+  });
+
+  [["manualSet", true], ["manualOff", false]].forEach(function (action) {
+    $(action[0]).addEventListener("click", function () {
+      var body = action[1] ? { on: true, brightness: Number($("manual").value) } : { on: false };
+      guard(this, async function () {
+        var result = await api("POST", "/api/manual", body);
+        if (result.action !== "set") {
+          say("No se pudo: " + (result.error || result.reason));
+          return;
+        }
+        var until = result.override.until
+          ? "hasta " + new Date(result.override.until).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) +
+            " o el próximo amanecer o anochecer"
+          : "hasta el próximo amanecer o anochecer";
+        say("Manual " + until + ".");
+      });
     });
   });
 

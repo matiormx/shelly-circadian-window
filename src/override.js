@@ -11,7 +11,7 @@ export function matches(actual, expected, tolerance) {
   return Math.abs(actual.brightness - expected.brightness) <= tolerance;
 }
 
-function startOverride(actual, phase, now, options, reason) {
+export function startOverride(actual, phase, now, options, reason) {
   return {
     since: now,
     until: options.mode === "cycle" ? null : now + options.graceMinutes * 60_000,
@@ -37,6 +37,10 @@ export function decide({ state, actual, phase, now, options, force = false }) {
 
   const current = state.override;
   if (current) {
+    // Justo después de una orden del dashboard el estado leído puede ir atrasado.
+    if (current.reason === "dashboard" && now - current.since < options.settleSeconds * 1000) {
+      return { action: "hold", reason: "anulacion-activa", override: current };
+    }
     // Un nuevo ajuste durante la anulación reinicia el tiempo de gracia.
     if (!matches(actual, current.observed, options.tolerance)) {
       return {

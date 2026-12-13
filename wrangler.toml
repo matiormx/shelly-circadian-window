@@ -14,7 +14,7 @@ binding = "STATE"
 [[ratelimits]]
 name = "LOGIN_LIMIT"
 namespace_id = "1001"
-simple = { limit = 20, period = 60 }
+simple = { limit = 40, period = 60 }
 
 [observability]
 enabled = true
@@ -31,6 +31,8 @@ MAX_BRIGHTNESS = "100"
 FULL_ELEVATION_DEG = "30"          # elevación solar a la que se alcanza el máximo
 CURVE_GAMMA = "1"                  # >1 amaneceres más tenues, <1 más luminosos
 CLOUD_MAX_DIMMING = "0.25"         # con cielo 100% cubierto resta un 25%
+RAIN_DIMMING = "0.4"                # mínimo que resta con lluvia o nieve
+STORM_DIMMING = "0.55"              # mínimo que resta con tormenta
 
 MANUAL_OVERRIDE_MODE = "either"    # "timer" | "cycle" | "either"
 MANUAL_GRACE_MINUTES = "120"

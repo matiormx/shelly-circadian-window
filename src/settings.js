@@ -8,6 +8,15 @@ import { ConfigError, loadConfig } from "./config.js";
 
 const KEY = "circadian:shelly:v1";
 
+const LIGHT_KEY = "circadian:light:v1";
+
+/** Porcentajes de atenuación que se regulan desde el dashboard. */
+const LIGHT_FIELDS = {
+  cloud: ["CLOUD_MAX_DIMMING", "cloudMaxDimming", 0.25],
+  rain: ["RAIN_DIMMING", "rainDimming", 0.4],
+  storm: ["STORM_DIMMING", "stormDimming", 0.55],
+};
+
 const DESTINATIONS = {
   SHELLY_SERVER: ["SHELLY_AUTH_KEY"],
   SHELLY_LOCAL_URL: ["SHELLY_PASSWORD", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"],
@@ -27,8 +36,31 @@ function merge(env, stored) {
   return merged;
 }
 
+const readLight = async (env) => (await env.STATE.get(LIGHT_KEY, "json")) || {};
+
 export async function loadEffectiveConfig(env) {
-  return loadConfig(merge(env, await readStored(env)));
+  return loadConfig({ ...merge(env, await readStored(env)), ...(await readLight(env)) });
+}
+
+export async function describeLight(env) {
+  const stored = await readLight(env);
+  const entries = Object.entries(LIGHT_FIELDS).map(([name, [variable, , fallback]]) => {
+    const value = Number(stored[variable] ?? env[variable] ?? fallback);
+    return [name, Math.round(value * 100)];
+  });
+  return Object.fromEntries(entries);
+}
+
+export async function saveLight(env, input) {
+  const next = {};
+  for (const [name, [variable]] of Object.entries(LIGHT_FIELDS)) {
+    const percent = input?.[name];
+    if (typeof percent !== "number" || !(percent >= 0 && percent <= 80)) {
+      throw new ConfigError("La atenuación debe estar entre 0 y 80%");
+    }
+    next[variable] = String(percent / 100);
+  }
+  await env.STATE.put(LIGHT_KEY, JSON.stringify(next));
 }
 
 /** Lo que ve el dashboard. Las claves nunca se devuelven, solo si están puestas. */

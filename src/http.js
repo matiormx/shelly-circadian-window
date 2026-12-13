@@ -1,10 +1,10 @@
 /** Dashboard (público, sin datos) y API protegida con `Authorization: Bearer <API_TOKEN>`. */
 import { ConfigError } from "./config.js";
-import { lastRun, resume, runCycle } from "./controller.js";
+import { lastRun, resume, runCycle, setManual } from "./controller.js";
 import { CLIENT_JS } from "./dashboard/client.js";
 import { CSS, HTML } from "./dashboard/page.js";
 import { isValidLocation, loadLocation, saveLocation } from "./location.js";
-import { describeSettings, loadEffectiveConfig, saveSettings } from "./settings.js";
+import { describeLight, describeSettings, loadEffectiveConfig, saveLight, saveSettings } from "./settings.js";
 import { sha256Hex } from "./shelly/digest.js";
 
 const json = (body, status = 200) =>
@@ -69,8 +69,22 @@ async function putLocation(env, request) {
 }
 
 async function putShelly(env, request) {
+  return save(saveSettings, env, request);
+}
+
+async function postManual(env, request) {
+  const body = await readBody(request);
+  const on = body?.on;
+  const brightness = on ? body?.brightness : 0;
+  if (typeof on !== "boolean" || (on && !(Number.isInteger(brightness) && brightness >= 1 && brightness <= 100))) {
+    return json({ error: "indica on y un brillo entero de 1 a 100" }, 400);
+  }
+  return setManual(env, await loadEffectiveConfig(env), { on, brightness });
+}
+
+async function save(store, env, request) {
   try {
-    await saveSettings(env, await readBody(request));
+    await store(env, await readBody(request));
   } catch (error) {
     if (error instanceof ConfigError) return json({ error: error.message }, 400);
     throw error;
@@ -83,6 +97,9 @@ const ROUTES = {
   "PUT /api/location": putLocation,
   "GET /api/shelly": (env) => describeSettings(env),
   "PUT /api/shelly": putShelly,
+  "GET /api/light": (env) => describeLight(env),
+  "PUT /api/light": (env, request) => save(saveLight, env, request),
+  "POST /api/manual": postManual,
   "GET /status": async (env) => ({
     now: await runCycle(env, await loadEffectiveConfig(env), { preview: true, trigger: "http" }),
     lastRun: await lastRun(env),

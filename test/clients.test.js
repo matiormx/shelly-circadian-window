@@ -142,3 +142,49 @@ test("Shelly desde el dashboard: sin variables, no expone claves ni las redirige
   await call("/api/shelly", { mode: "local", localUrl: "https://otro.test" });
   assert.equal((await loadEffectiveConfig(env)).shelly.password, "");
 });
+
+test("lluvia y tormenta atenúan; atenuación y brillo manual desde el dashboard", async (t) => {
+  const { conditionFromCode } = await import("../src/weather.js");
+  const { targetBrightness } = await import("../src/brightness.js");
+  const { handleRequest } = await import("../src/http.js");
+  const { loadEffectiveConfig } = await import("../src/settings.js");
+  assert.deepEqual([0, 3, 61, 80, 75, 95, 99].map(conditionFromCode),
+    ["seco", "seco", "lluvia", "lluvia", "lluvia", "tormenta", "tormenta"]);
+
+  const curve = { minBrightness: 1, maxBrightness: 100, fullElevation: 30, gamma: 1,
+    cloudMaxDimming: 0.25, rainDimming: 0.4, stormDimming: 0.55 };
+  assert.equal(targetBrightness(30, 100, curve, "seco"), 75);
+  assert.equal(targetBrightness(30, 100, curve, "lluvia"), 60);
+  assert.equal(targetBrightness(30, 100, curve, "tormenta"), 45);
+
+  const kv = new Map();
+  const env = {
+    API_TOKEN: "sotano", SHELLY_SERVER: "s.shelly.cloud", SHELLY_AUTH_KEY: "k", SHELLY_DEVICE_ID: "d",
+    STATE: {
+      get: async (key) => (kv.has(key) ? JSON.parse(kv.get(key)) : null),
+      put: async (key, value) => void kv.set(key, value),
+    },
+  };
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return reply({});
+  });
+  const call = async (method, path, body) => {
+    const response = await handleRequest(new Request(`https://w.test${path}`, {
+      method, headers: { Authorization: "Bearer sotano" }, body: body && JSON.stringify(body),
+    }), env);
+    return { status: response.status, data: await response.json() };
+  };
+
+  assert.deepEqual((await call("GET", "/api/light")).data, { cloud: 25, rain: 40, storm: 55 });
+  assert.equal((await call("PUT", "/api/light", { cloud: 10, rain: 50, storm: 80 })).status, 200);
+  assert.equal((await call("PUT", "/api/light", { cloud: 10, rain: 90, storm: 80 })).status, 400);
+  assert.equal((await loadEffectiveConfig(env)).curve.rainDimming, 0.5);
+
+  assert.equal((await call("POST", "/api/manual", { on: true, brightness: 0 })).status, 400);
+  const manual = await call("POST", "/api/manual", { on: true, brightness: 35 });
+  assert.equal(manual.data.action, "set");
+  assert.equal(sent.at(-1).brightness, 35);
+  assert.deepEqual(JSON.parse(kv.get("circadian:state:v1")).override.observed, { on: true, brightness: 35 });
+});

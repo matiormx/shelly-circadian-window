@@ -32,11 +32,18 @@ Hasta tener ambas cosas el Worker no toca la luz. Después, el siguiente ciclo *
 del dimmer**. Las claves se guardan en tu KV y el dashboard nunca las vuelve a mostrar.
 Si cambias el servidor o la URL, tendrás que escribir la clave otra vez.
 
+### Tiempo y control manual
+- **Nubes:** atenúan en proporción, hasta un 25% con el cielo cubierto.
+- **Lluvia o nieve:** 40%. **Tormenta:** 55%. No se suman a las nubes: manda la mayor.
+- Los tres porcentajes se regulan en el dashboard (0 a 80%).
+- **Brillo manual:** aplica un brillo o apaga desde el dashboard. Se respeta igual que un cambio
+  hecho a mano, hasta que venza el plazo o pulses *Volver a automático*.
+
 ### Si algo falla
 | Síntoma | Causa probable |
 |---|---|
 | `503 API_TOKEN sin configurar...` | Contraseña de ejemplo o de menos de 6 caracteres |
-| `429 demasiados intentos` | Más de 20 llamadas en un minuto; espera un poco |
+| `429 demasiados intentos` | Más de 40 llamadas en un minuto; espera un poco |
 | `401 no autorizado` | El token de la cabecera no coincide |
 | `sin-ubicacion` | Guarda la ubicación en el dashboard |
 | `Falta ...` | Completa ese dato en el dashboard |
@@ -70,6 +77,7 @@ El túnel no lo crea el botón.
 ## API
 El dashboard está en `/`. La API requiere `Authorization: Bearer <API_TOKEN>`.
 `GET` y `PUT /api/shelly` gestionan el Shelly.
+`GET` y `PUT /api/light` regulan la atenuación y `POST /api/manual` fija el brillo.
 `GET` y `PUT /api/location` leen y guardan `{ "latitude": …, "longitude": … }`.
 
 ```bash
