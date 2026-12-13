@@ -1,9 +1,10 @@
 /** Dashboard (público, sin datos) y API protegida con `Authorization: Bearer <API_TOKEN>`. */
-import { ConfigError, loadConfig } from "./config.js";
+import { ConfigError } from "./config.js";
 import { lastRun, resume, runCycle } from "./controller.js";
 import { CLIENT_JS } from "./dashboard/client.js";
 import { CSS, HTML } from "./dashboard/page.js";
 import { isValidLocation, loadLocation, saveLocation } from "./location.js";
+import { describeSettings, loadEffectiveConfig, saveSettings } from "./settings.js";
 import { sha256Hex } from "./shelly/digest.js";
 
 const json = (body, status = 200) =>
@@ -50,23 +51,44 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-async function putLocation(env, config, request) {
-  const body = await request.json().catch(() => null);
+const readBody = (request) => request.json().catch(() => null);
+
+/** La ubicación se puede elegir antes de haber configurado el Shelly. */
+async function getLocation(env) {
+  const number = (value) => (String(value ?? "").trim() === "" ? null : Number(value));
+  const fallback = { latitude: number(env.LATITUDE), longitude: number(env.LONGITUDE) };
+  return { location: await loadLocation(env, fallback) };
+}
+
+async function putLocation(env, request) {
+  const body = await readBody(request);
   if (!isValidLocation(body?.latitude, body?.longitude)) {
     return json({ error: "coordenadas no válidas" }, 400);
   }
-  return json({ location: await saveLocation(env, body.latitude, body.longitude) });
+  return { location: await saveLocation(env, body.latitude, body.longitude) };
+}
+
+async function putShelly(env, request) {
+  try {
+    await saveSettings(env, await readBody(request));
+  } catch (error) {
+    if (error instanceof ConfigError) return json({ error: error.message }, 400);
+    throw error;
+  }
+  return { saved: true };
 }
 
 const ROUTES = {
-  "GET /api/location": async (env, config) => ({ location: await loadLocation(env, config) }),
+  "GET /api/location": getLocation,
   "PUT /api/location": putLocation,
-  "GET /status": async (env, config) => ({
-    now: await runCycle(env, config, { preview: true, trigger: "http" }),
+  "GET /api/shelly": (env) => describeSettings(env),
+  "PUT /api/shelly": putShelly,
+  "GET /status": async (env) => ({
+    now: await runCycle(env, await loadEffectiveConfig(env), { preview: true, trigger: "http" }),
     lastRun: await lastRun(env),
   }),
-  "POST /run": (env, config) => runCycle(env, config, { trigger: "http" }),
-  "POST /resume": (env, config) => resume(env, config),
+  "POST /run": async (env) => runCycle(env, await loadEffectiveConfig(env), { trigger: "http" }),
+  "POST /resume": async (env) => resume(env, await loadEffectiveConfig(env)),
 };
 
 export async function handleRequest(request, env) {
@@ -94,7 +116,7 @@ export async function handleRequest(request, env) {
   if (!route) return json({ error: "no encontrado", rutas: Object.keys(ROUTES) }, 404);
 
   try {
-    const result = await route(env, loadConfig(env), request);
+    const result = await route(env, request);
     return result instanceof Response ? result : json(result);
   } catch (error) {
     const kind = error instanceof ConfigError ? "configuración" : "interno";

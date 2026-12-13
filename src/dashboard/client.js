@@ -96,10 +96,31 @@ export const CLIENT_JS = `
     }
   }
 
+  var SECRETS = ["authKey", "password", "accessClientId", "accessClientSecret"];
+
+  function showMode() {
+    var mode = $("mode").value;
+    document.querySelectorAll("[data-mode]").forEach(function (block) {
+      block.hidden = block.getAttribute("data-mode") !== mode;
+    });
+  }
+
+  async function loadShelly() {
+    var data = await api("GET", "/api/shelly");
+    Object.keys(data.values).forEach(function (key) { $(key).value = data.values[key]; });
+    SECRETS.forEach(function (key) {
+      $(key).value = "";
+      $(key).placeholder = data.saved[key] ? "guardada (vacío = no cambiar)" : "";
+    });
+    showMode();
+    return data;
+  }
+
   async function open() {
     var location = (await api("GET", "/api/location")).location;
     $("login").hidden = true;
     $("panel").hidden = false;
+    var shelly = await loadShelly();
     createMap();
     map.invalidateSize();
     if (location) {
@@ -107,6 +128,11 @@ export const CLIENT_JS = `
       say("");
     } else {
       say("Aún no hay ubicación: márcala en el mapa y guárdala.");
+    }
+    if (!shelly.configured) {
+      $("status").textContent = "";
+      say(shelly.problem + ". Rellena los datos del Shelly y guarda.");
+      return;
     }
     await refresh();
   }
@@ -139,6 +165,21 @@ export const CLIENT_JS = `
     guard(null, async function () {
       await open();
       store($("remember").checked ? local : session, token);
+    });
+  });
+
+  $("mode").addEventListener("change", showMode);
+
+  $("shelly").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var body = {};
+    ["mode", "server", "deviceId", "localUrl", "gen"].concat(SECRETS).forEach(function (key) {
+      body[key] = $(key).value.trim();
+    });
+    guard(event.submitter, async function () {
+      await api("PUT", "/api/shelly", body);
+      await loadShelly();
+      say("Shelly guardado. Puede tardar un minuto en aplicarse; pulsa Actualizar para comprobarlo.");
     });
   });
 

@@ -19,26 +19,18 @@ y se aparta si cambias la luz a mano.
 > La *Auth key* permite controlar todos tus Shelly. No la compartas ni la subas a git.
 
 ### 2. Pulsa el botón
-Cloudflare copia este repo a tu cuenta, **crea el almacén KV**, te pide los datos,
-despliega el Worker y activa el cron. No hay que editar ningún archivo.
+Cloudflare copia este repo a tu cuenta, **crea el almacén KV**, despliega el Worker y activa el
+cron. Solo te pide `API_TOKEN`: la contraseña que quieras para el dashboard.
 
-| Campo | Qué poner |
-|---|---|
-| `API_TOKEN` | Tu contraseña |
-| `SHELLY_SERVER`, `SHELLY_AUTH_KEY`, `SHELLY_DEVICE_ID` | Datos de Shelly Cloud |
-| `SHELLY_LOCAL_URL`, `SHELLY_PASSWORD`, `CF_ACCESS_*` | `-` si usas modo cloud |
+### 3. Configura en el dashboard
+Abre la dirección `*.workers.dev` que te da Cloudflare y entra con tu contraseña.
 
-### 3. Elige tu ubicación en el dashboard
-Abre la dirección `*.workers.dev` que te da Cloudflare, entra con tu `API_TOKEN` y:
+1. **Shelly:** pega servidor, clave de autorización e ID del dispositivo, y guarda.
+2. **Ubicación:** pulsa *Usar mi ubicación actual* o marca tu casa en el mapa, y guarda.
 
-1. Pulsa **Usar mi ubicación actual**, o marca tu casa en el mapa.
-2. Pulsa **Guardar ubicación**.
-
-Sin ubicación el Worker no toca la luz. Al guardarla, el siguiente ciclo **toma el control del
-dimmer**. Para probar sin tocar la luz, pon `DRY_RUN` a `true` durante la instalación.
-
-El dashboard muestra además la elevación solar, las nubes, el estado del dimmer y permite
-ejecutar un ciclo o volver a automático tras un cambio manual.
+Hasta tener ambas cosas el Worker no toca la luz. Después, el siguiente ciclo **toma el control
+del dimmer**. Las claves se guardan en tu KV y el dashboard nunca las vuelve a mostrar.
+Si cambias el servidor o la URL, tendrás que escribir la clave otra vez.
 
 ### Si algo falla
 | Síntoma | Causa probable |
@@ -47,13 +39,14 @@ ejecutar un ciclo o volver a automático tras un cambio manual.
 | `429 demasiados intentos` | Más de 20 llamadas en un minuto; espera un poco |
 | `401 no autorizado` | El token de la cabecera no coincide |
 | `sin-ubicacion` | Guarda la ubicación en el dashboard |
-| `Falta la variable ...` | Secreto sin rellenar o con `-` en un campo necesario |
+| `Falta ...` | Completa ese dato en el dashboard |
 | `Shelly Cloud HTTP 401` | Auth key o server incorrectos |
 | `dispositivo-offline` | El Shelly no está conectado a Shelly Cloud |
 | La luz no cambia | Mira «Decisión» en el dashboard: puede haber una anulación manual |
 
 ### Cambiar ajustes
-- **Secretos:** panel de Cloudflare > tu Worker > Settings > Variables and Secrets.
+- **Shelly y ubicación:** en el dashboard.
+- **Contraseña:** panel de Cloudflare > tu Worker > Settings > Variables and Secrets.
 - **Resto de opciones** (curva, nubes, anulación...): edita `wrangler.toml` en *tu* copia del repo
   y haz commit. No las cambies en el panel: el siguiente despliegue las sobrescribe.
 - Tu copia es independiente: las mejoras de este repo no te llegan solas.
@@ -65,17 +58,18 @@ cd shelly-circadian-window
 npm install
 npx wrangler login
 npm run deploy                        # crea el KV y el cron
-npx wrangler secret put API_TOKEN     # repite con los SHELLY_*
+npx wrangler secret put API_TOKEN     # contraseña del dashboard
 ```
 
 ## Modo local / túnel
-Pon `SHELLY_MODE="local"` y `SHELLY_GEN`. Un Worker no llega a las IP de tu red: necesitas
+Elige *Local o túnel* en el dashboard. Un Worker no llega a las IP de tu red: necesitas
 una URL pública, por ejemplo un Cloudflare Tunnel hacia `http://IP_DEL_SHELLY`, protegido con
 Cloudflare Access (service token) y/o la contraseña del Shelly. **No lo expongas abierto.**
 El túnel no lo crea el botón.
 
 ## API
 El dashboard está en `/`. La API requiere `Authorization: Bearer <API_TOKEN>`.
+`GET` y `PUT /api/shelly` gestionan el Shelly.
 `GET` y `PUT /api/location` leen y guardan `{ "latitude": …, "longitude": … }`.
 
 ```bash
@@ -113,6 +107,7 @@ ciclo (máx. 5 min) y siempre antes de escribir.
 | `src/http.js` | Dashboard y API protegida con token |
 | `src/dashboard/` | Página, estilos y script del dashboard |
 | `src/location.js` | Ubicación guardada en KV |
+| `src/settings.js` | Datos del Shelly guardados en KV |
 | `src/controller.js` | Orquestación de un ciclo |
 | `src/solar.js` | Elevación solar (NOAA) |
 | `src/brightness.js` | Curva de brillo y atenuación por nubes |

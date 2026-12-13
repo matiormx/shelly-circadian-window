@@ -63,7 +63,7 @@ test("plantilla: '-' cuenta como vacío y los tokens débiles se rechazan", asyn
   const { shelly } = loadConfig(env);
   assert.equal(shelly.password, "");
   assert.equal(shelly.accessClientId, "");
-  assert.throws(() => loadConfig({ ...env, SHELLY_LOCAL_URL: "-" }), /SHELLY_LOCAL_URL/);
+  assert.throws(() => loadConfig({ ...env, SHELLY_LOCAL_URL: "-" }), /URL del Shelly/);
 
   assert.equal(isStrongToken("CAMBIAME"), false);
   assert.equal(isStrongToken("corto"), false);
@@ -97,4 +97,48 @@ test("dashboard: página pública, ubicación protegida y sin ubicación no act�
   await call("/api/location", { method: "PUT", body: '{"latitude":41.4,"longitude":2.17}' });
   const { location } = await (await call("/api/location")).json();
   assert.deepEqual([location.latitude, location.longitude, location.source], [41.4, 2.17, "dashboard"]);
+});
+
+test("Shelly desde el dashboard: sin variables, no expone claves ni las redirige", async () => {
+  const { handleRequest } = await import("../src/http.js");
+  const { loadEffectiveConfig } = await import("../src/settings.js");
+  const kv = new Map();
+  const env = {
+    API_TOKEN: "sotano",
+    STATE: {
+      get: async (key) => (kv.has(key) ? JSON.parse(kv.get(key)) : null),
+      put: async (key, value) => void kv.set(key, value),
+    },
+  };
+  const call = async (path, body) => {
+    const response = await handleRequest(new Request(`https://w.test${path}`, {
+      method: body ? "PUT" : "GET",
+      headers: { Authorization: "Bearer sotano" },
+      body: body && JSON.stringify(body),
+    }), env);
+    return { status: response.status, data: await response.json() };
+  };
+
+  assert.equal((await call("/api/location")).status, 200); // entrar sin Shelly configurado
+  assert.equal((await call("/api/shelly")).data.configured, false);
+
+  const cloud = { mode: "cloud", server: "https://shelly-1-eu.shelly.cloud", deviceId: "abc123", authKey: "SECRETA" };
+  assert.equal((await call("/api/shelly", cloud)).status, 200);
+  const read = await call("/api/shelly");
+  assert.equal(read.data.configured, true);
+  assert.equal(read.data.saved.authKey, true);
+  assert.ok(!JSON.stringify(read.data).includes("SECRETA"));
+
+  // Clave vacía: se conserva. Otro dominio: rechazado. Otro servidor: hay que repetir la clave.
+  assert.equal((await call("/api/shelly", { ...cloud, authKey: "" })).status, 200);
+  assert.equal((await call("/api/shelly", { ...cloud, server: "malo.example.com" })).status, 400);
+  const moved = await call("/api/shelly", { ...cloud, server: "shelly-2-eu.shelly.cloud", authKey: "" });
+  assert.equal(moved.status, 400);
+  assert.equal((await loadEffectiveConfig(env)).shelly.authKey, "SECRETA");
+
+  // Una clave puesta como secreto tampoco se envía a un destino escrito en el dashboard.
+  kv.clear();
+  Object.assign(env, { SHELLY_LOCAL_URL: "https://mio.test", SHELLY_PASSWORD: "p4ss" });
+  await call("/api/shelly", { mode: "local", localUrl: "https://otro.test" });
+  assert.equal((await loadEffectiveConfig(env)).shelly.password, "");
 });

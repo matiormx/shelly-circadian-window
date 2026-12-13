@@ -1,16 +1,4 @@
-# Secretos. El botón "Deploy to Cloudflare" te los pide al instalar.
+# Único secreto: la contraseña del dashboard (6 caracteres o más).
+# El resto (Shelly y ubicación) se configura en el propio dashboard.
 # Para desarrollo local, copia este archivo a .dev.vars (nunca lo subas a git).
-# En los campos que no uses, pon un guion: -
-
 API_TOKEN="CAMBIAME"
-
-# Solo modo cloud
-SHELLY_SERVER="-"
-SHELLY_AUTH_KEY="-"
-SHELLY_DEVICE_ID="-"
-
-# Solo modo local / túnel
-SHELLY_LOCAL_URL="-"
-SHELLY_PASSWORD="-"
-CF_ACCESS_CLIENT_ID="-"
-CF_ACCESS_CLIENT_SECRET="-"

@@ -20,33 +20,6 @@
       },
       "API_TOKEN": {
         "description": "Contraseña del dashboard. La que quieras, de **6 caracteres o más** (no uses 123456)."
-      },
-      "SHELLY_SERVER": {
-        "description": "Modo cloud: servidor de tu cuenta Shelly (Authorization cloud key). Si no, `-`."
-      },
-      "SHELLY_AUTH_KEY": {
-        "description": "Modo cloud: clave de autorización de Shelly Cloud. Si no, `-`."
-      },
-      "SHELLY_DEVICE_ID": {
-        "description": "Modo cloud: ID del dimmer. Si no, `-`."
-      },
-      "SHELLY_LOCAL_URL": {
-        "description": "Modo local: URL pública (túnel) del Shelly. Si no, `-`."
-      },
-      "SHELLY_PASSWORD": {
-        "description": "Modo local: contraseña del Shelly. Si no tiene, `-`."
-      },
-      "CF_ACCESS_CLIENT_ID": {
-        "description": "Modo local con Cloudflare Access. Si no, `-`."
-      },
-      "CF_ACCESS_CLIENT_SECRET": {
-        "description": "Modo local con Cloudflare Access. Si no, `-`."
-      },
-      "SHELLY_MODE": {
-        "description": "`cloud` (lo más fácil) o `local`."
-      },
-      "SHELLY_GEN": {
-        "description": "Solo modo local: `1` (Dimmer 1/2) o `2` (Gen2, Gen3, Gen4)."
       }
     }
   }

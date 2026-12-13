@@ -27,6 +27,12 @@ export async function runCycle(env, config, { preview = false, force = false, tr
     return { at: iso(now), trigger, preview, action: "skip", reason: "sin-ubicacion" };
   }
   const state = await loadState(env);
+  const { mode, server, url, deviceId, channel } = config.shelly;
+  const device = [mode, server || url, deviceId, channel].join("|");
+  if (state.device && state.device !== device) {
+    Object.assign(state, { expected: null, uncertain: null, override: null, commandedAt: 0 });
+  }
+  state.device = device;
 
   const elevation = solarElevation(new Date(now), location.latitude, location.longitude);
   const weather = await getCloudCover(location, state.weather, now);

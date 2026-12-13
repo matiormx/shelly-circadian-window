@@ -28,9 +28,16 @@ function oneOf(env, name, fallback, allowed) {
   return value;
 }
 
+const LABELS = {
+  SHELLY_SERVER: "el servidor de Shelly Cloud",
+  SHELLY_AUTH_KEY: "la clave de autorización",
+  SHELLY_DEVICE_ID: "el ID del dispositivo",
+  SHELLY_LOCAL_URL: "la URL del Shelly",
+};
+
 function required(env, name) {
   const value = text(env, name);
-  if (!value) throw new ConfigError(`Falta la variable ${name}`);
+  if (!value) throw new ConfigError(`Falta ${LABELS[name] || name}`);
   return value;
 }
 
