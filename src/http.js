@@ -1,6 +1,9 @@
-/** Endpoint de diagnóstico y control, protegido con `Authorization: Bearer <API_TOKEN>`. */
+/** Dashboard (público, sin datos) y API protegida con `Authorization: Bearer <API_TOKEN>`. */
 import { ConfigError, loadConfig } from "./config.js";
 import { lastRun, resume, runCycle } from "./controller.js";
+import { CLIENT_JS } from "./dashboard/client.js";
+import { CSS, HTML } from "./dashboard/page.js";
+import { isValidLocation, loadLocation, saveLocation } from "./location.js";
 import { sha256Hex } from "./shelly/digest.js";
 
 const json = (body, status = 200) =>
@@ -9,8 +12,12 @@ const json = (body, status = 200) =>
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 
+/** Rechaza tokens vacíos, cortos o dejados con el valor de ejemplo. */
+export function isStrongToken(token) {
+  return typeof token === "string" && token.length >= 16 && !/^cambia/i.test(token);
+}
+
 async function authorized(request, env) {
-  if (!env.API_TOKEN) return false; // sin token configurado, todo cerrado
   const header = request.headers.get("Authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   // Se comparan hashes de longitud fija para no filtrar información por tiempos.
@@ -20,7 +27,40 @@ async function authorized(request, env) {
   return diff === 0;
 }
 
+const ASSETS = {
+  "/": [HTML, "text/html"],
+  "/app.js": [CLIENT_JS, "text/javascript"],
+  "/app.css": [CSS, "text/css"],
+};
+
+const SECURITY_HEADERS = {
+  "Content-Security-Policy": [
+    "default-src 'none'",
+    "script-src 'self' https://cdn.jsdelivr.net",
+    "style-src 'self' https://cdn.jsdelivr.net",
+    "img-src https://tile.openstreetmap.org https://cdn.jsdelivr.net data:",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; "),
+  // OpenStreetMap exige Referer en las teselas; solo se envía el dominio.
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "geolocation=(self)",
+  "X-Content-Type-Options": "nosniff",
+};
+
+async function putLocation(env, config, request) {
+  const body = await request.json().catch(() => null);
+  if (!isValidLocation(body?.latitude, body?.longitude)) {
+    return json({ error: "coordenadas no válidas" }, 400);
+  }
+  return json({ location: await saveLocation(env, body.latitude, body.longitude) });
+}
+
 const ROUTES = {
+  "GET /api/location": async (env, config) => ({ location: await loadLocation(env, config) }),
+  "PUT /api/location": putLocation,
   "GET /status": async (env, config) => ({
     now: await runCycle(env, config, { preview: true, trigger: "http" }),
     lastRun: await lastRun(env),
@@ -30,14 +70,26 @@ const ROUTES = {
 };
 
 export async function handleRequest(request, env) {
+  const { pathname } = new URL(request.url);
+  const asset = request.method === "GET" && Object.hasOwn(ASSETS, pathname) && ASSETS[pathname];
+  if (asset) {
+    const [body, type] = asset;
+    return new Response(body, {
+      headers: { ...SECURITY_HEADERS, "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-cache" },
+    });
+  }
+
+  if (!isStrongToken(env.API_TOKEN)) {
+    return json({ error: "API_TOKEN sin configurar, de ejemplo o con menos de 16 caracteres" }, 503);
+  }
   if (!(await authorized(request, env))) return json({ error: "no autorizado" }, 401);
 
-  const { pathname } = new URL(request.url);
   const route = ROUTES[`${request.method} ${pathname}`];
   if (!route) return json({ error: "no encontrado", rutas: Object.keys(ROUTES) }, 404);
 
   try {
-    return json(await route(env, loadConfig(env)));
+    const result = await route(env, loadConfig(env), request);
+    return result instanceof Response ? result : json(result);
   } catch (error) {
     const kind = error instanceof ConfigError ? "configuración" : "interno";
     return json({ error: kind, detalle: error.message }, 500);

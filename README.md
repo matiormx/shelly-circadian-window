@@ -1,60 +1,81 @@
 # shelly-circadian-window
 
-Simula una ventana de luz solar controlando un Shelly Dimmer desde un Cloudflare Worker.
+Una "ventana" de luz solar para sótanos y habitaciones sin luz natural. Un Cloudflare Worker
+ajusta cada 5 minutos un Shelly Dimmer según la posición del sol y las nubes de tu zona,
+y se aparta si cambias la luz a mano.
 
-## Estructura
-| Archivo | Función |
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/matiormx/shelly-circadian-window)
+
+## Monta el tuyo
+
+### 1. Antes de empezar
+- Una cuenta de [Cloudflare](https://dash.cloudflare.com/sign-up) y otra de GitHub o GitLab.
+- Un Shelly Dimmer instalado y funcionando en la app de Shelly.
+- Los datos de tu Shelly (modo cloud):
+  - **Server** y **Auth key**: app Shelly > Ajustes de usuario > *Authorization cloud key*.
+  - **Device ID**: en la información del dispositivo.
+- Un token inventado de 16 caracteres o más (p. ej. `openssl rand -hex 32`).
+
+> La *Auth key* permite controlar todos tus Shelly. No la compartas ni la subas a git.
+
+### 2. Pulsa el botón
+Cloudflare copia este repo a tu cuenta, **crea el almacén KV**, te pide los datos,
+despliega el Worker y activa el cron. No hay que editar ningún archivo.
+
+| Campo | Qué poner |
 |---|---|
-| `src/index.js` | Handlers `scheduled` (cron) y `fetch` |
-| `src/http.js` | API protegida con token |
-| `src/controller.js` | Orquestación de un ciclo |
-| `src/solar.js` | Elevación solar (NOAA) |
-| `src/brightness.js` | Curva de brillo y atenuación por nubes |
-| `src/weather.js` | Open-Meteo con caché y fallback |
-| `src/override.js` | Anulación manual |
-| `src/state.js` | Estado en KV |
-| `src/config.js` | Validación de variables |
-| `src/shelly/` | Clientes Cloud y local (Gen1 / Gen2+, Digest SHA-256) |
+| `API_TOKEN` | Tu token inventado |
+| `SHELLY_SERVER`, `SHELLY_AUTH_KEY`, `SHELLY_DEVICE_ID` | Datos de Shelly Cloud |
+| `SHELLY_LOCAL_URL`, `SHELLY_PASSWORD`, `CF_ACCESS_*` | `-` si usas modo cloud |
 
-## Despliegue
+### 3. Elige tu ubicación en el dashboard
+Abre la dirección `*.workers.dev` que te da Cloudflare, entra con tu `API_TOKEN` y:
+
+1. Pulsa **Usar mi ubicación actual**, o marca tu casa en el mapa.
+2. Pulsa **Guardar ubicación**.
+
+Sin ubicación el Worker no toca la luz. Al guardarla, el siguiente ciclo **toma el control del
+dimmer**. Para probar sin tocar la luz, pon `DRY_RUN` a `true` durante la instalación.
+
+El dashboard muestra además la elevación solar, las nubes, el estado del dimmer y permite
+ejecutar un ciclo o volver a automático tras un cambio manual.
+
+### Si algo falla
+| Síntoma | Causa probable |
+|---|---|
+| `503 API_TOKEN sin configurar...` | Token de ejemplo o de menos de 16 caracteres |
+| `401 no autorizado` | El token de la cabecera no coincide |
+| `sin-ubicacion` | Guarda la ubicación en el dashboard |
+| `Falta la variable ...` | Secreto sin rellenar o con `-` en un campo necesario |
+| `Shelly Cloud HTTP 401` | Auth key o server incorrectos |
+| `dispositivo-offline` | El Shelly no está conectado a Shelly Cloud |
+| La luz no cambia | Mira «Decisión» en el dashboard: puede haber una anulación manual |
+
+### Cambiar ajustes
+- **Secretos:** panel de Cloudflare > tu Worker > Settings > Variables and Secrets.
+- **Resto de opciones** (curva, nubes, anulación...): edita `wrangler.toml` en *tu* copia del repo
+  y haz commit. No las cambies en el panel: el siguiente despliegue las sobrescribe.
+- Tu copia es independiente: las mejoras de este repo no te llegan solas.
+
+## Instalación manual (alternativa al botón)
 ```bash
+git clone https://github.com/matiormx/shelly-circadian-window
+cd shelly-circadian-window
 npm install
 npx wrangler login
-npx wrangler kv namespace create STATE      # copia el id en wrangler.toml
-
-npx wrangler secret put API_TOKEN           # genera uno: openssl rand -hex 32
-npx wrangler secret put LATITUDE            # p. ej. 40.4168
-npx wrangler secret put LONGITUDE           # p. ej. -3.7038
+npm run deploy                        # crea el KV y el cron
+npx wrangler secret put API_TOKEN     # repite con los SHELLY_*
 ```
 
-**Modo cloud** (`SHELLY_MODE="cloud"`). Server y clave: app Shelly > Ajustes de usuario >
-Authorization cloud key. El Device ID está en la información del dispositivo.
-```bash
-npx wrangler secret put SHELLY_SERVER
-npx wrangler secret put SHELLY_AUTH_KEY
-npx wrangler secret put SHELLY_DEVICE_ID
-```
-
-**Modo local/túnel** (`SHELLY_MODE="local"` y `SHELLY_GEN` en `wrangler.toml`).
-Un Worker no llega a IPs de tu LAN: necesitas una URL pública, p. ej. un Cloudflare Tunnel
-hacia `http://IP_DEL_SHELLY`. Protégelo con Cloudflare Access (service token) y/o la
-contraseña del Shelly. No lo expongas abierto.
-```bash
-npx wrangler secret put SHELLY_LOCAL_URL
-npx wrangler secret put SHELLY_PASSWORD          # opcional
-npx wrangler secret put CF_ACCESS_CLIENT_ID      # opcional
-npx wrangler secret put CF_ACCESS_CLIENT_SECRET  # opcional
-```
-
-Recomendado: primero con `DRY_RUN="true"` en `wrangler.toml`, revisa `/status`, y luego:
-```bash
-npm test
-npx wrangler deploy
-npx wrangler tail     # logs en vivo
-```
+## Modo local / túnel
+Pon `SHELLY_MODE="local"` y `SHELLY_GEN`. Un Worker no llega a las IP de tu red: necesitas
+una URL pública, por ejemplo un Cloudflare Tunnel hacia `http://IP_DEL_SHELLY`, protegido con
+Cloudflare Access (service token) y/o la contraseña del Shelly. **No lo expongas abierto.**
+El túnel no lo crea el botón.
 
 ## API
-Todas requieren `Authorization: Bearer <API_TOKEN>`.
+El dashboard está en `/`. La API requiere `Authorization: Bearer <API_TOKEN>`.
+`GET` y `PUT /api/location` leen y guardan `{ "latitude": …, "longitude": … }`.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" $URL/status            # diagnóstico, no toca nada
@@ -83,3 +104,19 @@ ciclo (máx. 5 min) y siempre antes de escribir.
 - La API Cloud admite 1 petición/segundo (el cliente lo respeta dentro de cada ejecución).
 - Open-Meteo gratuito es solo para uso no comercial (datos CC BY 4.0).
 - KV es de consistencia eventual: tras `/resume`, un cron muy próximo podría leer estado antiguo.
+
+## Estructura
+| Archivo | Función |
+|---|---|
+| `src/index.js` | Handlers `scheduled` (cron) y `fetch` |
+| `src/http.js` | Dashboard y API protegida con token |
+| `src/dashboard/` | Página, estilos y script del dashboard |
+| `src/location.js` | Ubicación guardada en KV |
+| `src/controller.js` | Orquestación de un ciclo |
+| `src/solar.js` | Elevación solar (NOAA) |
+| `src/brightness.js` | Curva de brillo y atenuación por nubes |
+| `src/weather.js` | Open-Meteo con caché y fallback |
+| `src/override.js` | Anulación manual |
+| `src/state.js` | Estado en KV |
+| `src/config.js` | Validación de variables |
+| `src/shelly/` | Clientes Cloud y local (Gen1 / Gen2+, Digest SHA-256) |

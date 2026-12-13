@@ -1,5 +1,6 @@
 /** Orquesta un ciclo: sol + nubes -> estado del dimmer -> decisión -> orden -> KV. */
 import { targetBrightness } from "./brightness.js";
+import { loadLocation } from "./location.js";
 import { decide } from "./override.js";
 import { createShellyClient } from "./shelly/index.js";
 import { solarElevation } from "./solar.js";
@@ -21,10 +22,14 @@ function describeOverride(override) {
  */
 export async function runCycle(env, config, { preview = false, force = false, trigger }) {
   const now = Date.now();
+  const location = await loadLocation(env, config);
+  if (!location) {
+    return { at: iso(now), trigger, preview, action: "skip", reason: "sin-ubicacion" };
+  }
   const state = await loadState(env);
 
-  const elevation = solarElevation(new Date(now), config.latitude, config.longitude);
-  const weather = await getCloudCover(config, state.weather, now);
+  const elevation = solarElevation(new Date(now), location.latitude, location.longitude);
+  const weather = await getCloudCover(location, state.weather, now);
   const target = targetBrightness(elevation, weather.cloudCover, config.curve);
   const phase = target > 0 ? "day" : "night";
   const desired = target > 0 ? { on: true, brightness: target } : { on: false, brightness: 0 };

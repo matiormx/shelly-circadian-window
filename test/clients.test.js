@@ -52,3 +52,48 @@ test("meteo: usa Open-Meteo, cachea y degrada sin romper", async (t) => {
   assert.equal((await getCloudCover(place, first, 1_000_000 + 3_600_000)).source, "cache-antigua");
   assert.equal((await getCloudCover(place, first, 1_000_000 + 9_000_000)).cloudCover, 0);
 });
+
+test("plantilla: '-' cuenta como vacío y los tokens débiles se rechazan", async () => {
+  const { loadConfig } = await import("../src/config.js");
+  const { isStrongToken, handleRequest } = await import("../src/http.js");
+  const env = {
+    LATITUDE: "40", LONGITUDE: "-3", SHELLY_MODE: "local",
+    SHELLY_LOCAL_URL: "https://s.test", SHELLY_PASSWORD: "-", CF_ACCESS_CLIENT_ID: "-",
+  };
+  const { shelly } = loadConfig(env);
+  assert.equal(shelly.password, "");
+  assert.equal(shelly.accessClientId, "");
+  assert.throws(() => loadConfig({ ...env, SHELLY_LOCAL_URL: "-" }), /SHELLY_LOCAL_URL/);
+
+  assert.equal(isStrongToken("CAMBIAME"), false);
+  assert.equal(isStrongToken("corto"), false);
+  assert.equal(isStrongToken("a".repeat(32)), true);
+  const response = await handleRequest(new Request("https://w.test/status"), { API_TOKEN: "CAMBIAME" });
+  assert.equal(response.status, 503);
+});
+
+test("dashboard: página pública, ubicación protegida y sin ubicación no actúa", async () => {
+  const { handleRequest } = await import("../src/http.js");
+  const kv = new Map();
+  const env = {
+    API_TOKEN: "t".repeat(32), SHELLY_SERVER: "x", SHELLY_AUTH_KEY: "k", SHELLY_DEVICE_ID: "d",
+    STATE: {
+      get: async (key) => (kv.has(key) ? JSON.parse(kv.get(key)) : null),
+      put: async (key, value) => void kv.set(key, value),
+    },
+  };
+  const call = (path, init = {}, auth = true) => handleRequest(new Request(`https://w.test${path}`, {
+    ...init, headers: auth ? { Authorization: `Bearer ${env.API_TOKEN}` } : {},
+  }), env);
+
+  assert.equal((await call("/", {}, false)).status, 200);
+  assert.equal((await call("/api/location", {}, false)).status, 401);
+  assert.equal((await (await call("/api/location")).json()).location, null);
+  assert.equal((await (await call("/run", { method: "POST" })).json()).reason, "sin-ubicacion");
+
+  const bad = await call("/api/location", { method: "PUT", body: '{"latitude":200,"longitude":0}' });
+  assert.equal(bad.status, 400);
+  await call("/api/location", { method: "PUT", body: '{"latitude":41.4,"longitude":2.17}' });
+  const { location } = await (await call("/api/location")).json();
+  assert.deepEqual([location.latitude, location.longitude, location.source], [41.4, 2.17, "dashboard"]);
+});

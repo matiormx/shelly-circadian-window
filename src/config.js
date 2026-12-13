@@ -1,9 +1,15 @@
 /** Lee y valida las variables de entorno. Falla pronto y con un mensaje claro. */
 export class ConfigError extends Error {}
 
+/** Un "-" significa "no uso este campo" (los formularios de despliegue pueden exigir un valor). */
+function text(env, name) {
+  const value = String(env[name] ?? "").trim();
+  return value === "-" ? "" : value;
+}
+
 function num(env, name, fallback, min, max) {
-  const raw = env[name];
-  if (raw === undefined || String(raw).trim() === "") {
+  const raw = text(env, name);
+  if (raw === "") {
     if (fallback === undefined) throw new ConfigError(`Falta la variable ${name}`);
     return fallback;
   }
@@ -23,7 +29,7 @@ function oneOf(env, name, fallback, allowed) {
 }
 
 function required(env, name) {
-  const value = String(env[name] ?? "").trim();
+  const value = text(env, name);
   if (!value) throw new ConfigError(`Falta la variable ${name}`);
   return value;
 }
@@ -49,17 +55,18 @@ export function loadConfig(env) {
   } else {
     shelly.url = baseUrl(required(env, "SHELLY_LOCAL_URL"));
     shelly.gen = oneOf(env, "SHELLY_GEN", "2", ["1", "2"]);
-    shelly.username = env.SHELLY_USERNAME || "admin";
-    shelly.password = env.SHELLY_PASSWORD || "";
-    shelly.accessClientId = env.CF_ACCESS_CLIENT_ID || "";
-    shelly.accessClientSecret = env.CF_ACCESS_CLIENT_SECRET || "";
+    shelly.username = text(env, "SHELLY_USERNAME") || "admin";
+    shelly.password = text(env, "SHELLY_PASSWORD");
+    shelly.accessClientId = text(env, "CF_ACCESS_CLIENT_ID");
+    shelly.accessClientSecret = text(env, "CF_ACCESS_CLIENT_SECRET");
   }
 
   const minBrightness = num(env, "MIN_BRIGHTNESS", 1, 1, 100);
 
   return {
-    latitude: num(env, "LATITUDE", undefined, -90, 90),
-    longitude: num(env, "LONGITUDE", undefined, -180, 180),
+    // Opcionales: lo normal es elegir la ubicación en el dashboard.
+    latitude: num(env, "LATITUDE", null, -90, 90),
+    longitude: num(env, "LONGITUDE", null, -180, 180),
     curve: {
       minBrightness,
       maxBrightness: num(env, "MAX_BRIGHTNESS", 100, minBrightness, 100),
