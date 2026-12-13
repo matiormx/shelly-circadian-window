@@ -8,7 +8,7 @@ crons = ["*/5 * * * *"]   # cada 5 minutos (UTC; el cálculo solar no depende de
 
 [[kv_namespaces]]
 binding = "STATE"
-id = "PON_AQUI_EL_ID_DEL_NAMESPACE"   # npx wrangler kv namespace create STATE
+# Sin id a propósito: Cloudflare crea el namespace automáticamente en el primer despliegue.
 
 [observability]
 enabled = true
