@@ -1,0 +1,115 @@
+/** Orquesta un ciclo: sol + nubes -> estado del dimmer -> decisión -> orden -> KV. */
+import { targetBrightness } from "./brightness.js";
+import { decide } from "./override.js";
+import { createShellyClient } from "./shelly/index.js";
+import { solarElevation } from "./solar.js";
+import { loadState, saveState } from "./state.js";
+import { getCloudCover } from "./weather.js";
+
+const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
+
+function describeOverride(override) {
+  if (!override) return null;
+  return { ...override, since: iso(override.since), until: iso(override.until) };
+}
+
+/**
+ * @param {object} opts
+ * @param {boolean} opts.preview  solo diagnóstico: ni envía órdenes ni escribe en KV
+ * @param {boolean} opts.force    ignora y borra la anulación manual
+ * @param {string}  opts.trigger  "cron" | "http"
+ */
+export async function runCycle(env, config, { preview = false, force = false, trigger }) {
+  const now = Date.now();
+  const state = await loadState(env);
+
+  const elevation = solarElevation(new Date(now), config.latitude, config.longitude);
+  const weather = await getCloudCover(config, state.weather, now);
+  const target = targetBrightness(elevation, weather.cloudCover, config.curve);
+  const phase = target > 0 ? "day" : "night";
+  const desired = target > 0 ? { on: true, brightness: target } : { on: false, brightness: 0 };
+  if (weather.fetchedAt) {
+    const { source, error, ...cacheable } = weather;
+    state.weather = cacheable;
+  }
+
+  const report = {
+    at: iso(now),
+    trigger,
+    preview,
+    dryRun: config.dryRun,
+    solar: { elevation: Math.round(elevation * 100) / 100, phase },
+    weather: { cloudCover: weather.cloudCover, source: weather.source, error: weather.error },
+    target: desired,
+  };
+
+  const finish = async (action, reason, extra = {}) => {
+    Object.assign(report, { action, reason }, extra);
+    report.override = describeOverride(state.override);
+    if (!preview) {
+      state.lastRun = {
+        at: report.at, trigger, action, reason, target: desired,
+        actual: report.actual ?? null, error: report.error ?? null,
+      };
+      await saveState(env, state);
+    }
+    return report;
+  };
+
+  const shelly = createShellyClient(config.shelly);
+  let actual;
+  try {
+    actual = await shelly.getStatus();
+  } catch (error) {
+    return finish("error", "no-se-pudo-leer-el-shelly", { error: error.message });
+  }
+  report.actual = actual;
+  if (!actual.online) return finish("skip", "dispositivo-offline");
+
+  const decision = decide({
+    state, actual, phase, now, options: config.override, force,
+  });
+
+  // En vista previa o simulación no se toca el estado de control.
+  if (preview || config.dryRun) {
+    report.override = describeOverride(decision.override);
+    const result = { ...report, action: decision.action, reason: decision.reason };
+    if (!preview) await finish("dry-run", decision.reason);
+    return result;
+  }
+
+  state.override = decision.override;
+  if (decision.action !== "apply") return finish(decision.action, decision.reason);
+
+  const alreadyThere =
+    actual.on === desired.on && (!desired.on || actual.brightness === desired.brightness);
+  if (alreadyThere) {
+    state.expected = desired;
+    state.uncertain = null;
+    return finish("unchanged", decision.reason);
+  }
+
+  try {
+    await shelly.setLight(desired);
+  } catch (error) {
+    // Puede haber llegado igualmente: se recuerda para no confundirla con algo manual.
+    state.expected = { on: actual.on, brightness: actual.brightness };
+    state.uncertain = desired;
+    state.commandedAt = now;
+    return finish("error", "fallo-al-enviar", { error: error.message });
+  }
+
+  state.expected = desired;
+  state.uncertain = null;
+  state.commandedAt = Date.now();
+  return finish("set", decision.reason);
+}
+
+/** Borra la anulación manual y devuelve el control en el acto. */
+export async function resume(env, config) {
+  return runCycle(env, config, { force: true, trigger: "http" });
+}
+
+export async function lastRun(env) {
+  return (await loadState(env)).lastRun;
+}

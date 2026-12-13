@@ -1,0 +1,16 @@
+# Copia a .dev.vars para desarrollo local. NO lo subas a git.
+API_TOKEN="cambia-esto-por-un-token-largo"
+LATITUDE="40.4168"
+LONGITUDE="-3.7038"
+
+# Modo cloud
+SHELLY_SERVER="shelly-XX-eu.shelly.cloud"
+SHELLY_AUTH_KEY=""
+SHELLY_DEVICE_ID=""
+
+# Modo local / túnel (SHELLY_MODE="local")
+SHELLY_LOCAL_URL="https://shelly.tudominio.com"
+SHELLY_PASSWORD=""
+SHELLY_USERNAME="admin"
+CF_ACCESS_CLIENT_ID=""
+CF_ACCESS_CLIENT_SECRET=""

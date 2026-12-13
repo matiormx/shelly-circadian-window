@@ -1,0 +1,33 @@
+name = "shelly-circadian-window"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[triggers]
+crons = ["*/5 * * * *"]   # cada 5 minutos (UTC; el cálculo solar no depende de la zona horaria)
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "PON_AQUI_EL_ID_DEL_NAMESPACE"   # npx wrangler kv namespace create STATE
+
+[observability]
+enabled = true
+
+# Configuración NO sensible. Los secretos van con `wrangler secret put`.
+[vars]
+SHELLY_MODE = "cloud"              # "cloud" | "local"
+SHELLY_GEN = "2"                   # solo modo local: "1" (Dimmer 1/2) | "2" (Gen2, Gen3, Gen4)
+SHELLY_CHANNEL = "0"
+TRANSITION_SECONDS = "5"           # solo modo local
+
+MIN_BRIGHTNESS = "1"
+MAX_BRIGHTNESS = "100"
+FULL_ELEVATION_DEG = "30"          # elevación solar a la que se alcanza el máximo
+CURVE_GAMMA = "1"                  # >1 amaneceres más tenues, <1 más luminosos
+CLOUD_MAX_DIMMING = "0.25"         # con cielo 100% cubierto resta un 25%
+
+MANUAL_OVERRIDE_MODE = "either"    # "timer" | "cycle" | "either"
+MANUAL_GRACE_MINUTES = "120"
+BRIGHTNESS_TOLERANCE = "2"
+SETTLE_SECONDS = "60"
+DRY_RUN = "false"
