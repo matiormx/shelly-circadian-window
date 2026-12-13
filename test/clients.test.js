@@ -67,6 +67,7 @@ test("plantilla: '-' cuenta como vacío y los tokens débiles se rechazan", asyn
 
   assert.equal(isStrongToken("CAMBIAME"), false);
   assert.equal(isStrongToken("corto"), false);
+  assert.equal(isStrongToken("sotano"), true);
   assert.equal(isStrongToken("a".repeat(32)), true);
   const response = await handleRequest(new Request("https://w.test/status"), { API_TOKEN: "CAMBIAME" });
   assert.equal(response.status, 503);

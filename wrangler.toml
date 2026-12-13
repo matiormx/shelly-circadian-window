@@ -10,6 +10,12 @@ crons = ["*/5 * * * *"]   # cada 5 minutos (UTC; el cálculo solar no depende de
 binding = "STATE"
 # Sin id a propósito: Cloudflare crea el namespace automáticamente en el primer despliegue.
 
+# Máximo de llamadas a la API por IP y minuto (permite usar una contraseña corta).
+[[ratelimits]]
+name = "LOGIN_LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
+
 [observability]
 enabled = true
 

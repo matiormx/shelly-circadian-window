@@ -16,9 +16,9 @@ export const HTML = `<!doctype html>
   <h1>Ventana solar</h1>
 
   <form id="login">
-    <label for="token">Token de acceso (API_TOKEN)</label>
+    <label for="token">Contraseña (API_TOKEN)</label>
     <input id="token" type="password" autocomplete="current-password" required>
-    <label class="inline"><input id="remember" type="checkbox"> Recordar en este dispositivo</label>
+    <label class="inline"><input id="remember" type="checkbox" checked> Recordar en este dispositivo</label>
     <button type="submit">Entrar</button>
   </form>
 

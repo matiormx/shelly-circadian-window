@@ -19,7 +19,7 @@
         "description": "Almacén KV del estado. Se crea solo."
       },
       "API_TOKEN": {
-        "description": "Contraseña del dashboard. Inventa una de **16 caracteres o más**."
+        "description": "Contraseña del dashboard. La que quieras, de **6 caracteres o más** (no uses 123456)."
       },
       "SHELLY_SERVER": {
         "description": "Modo cloud: servidor de tu cuenta Shelly (Authorization cloud key). Si no, `-`."

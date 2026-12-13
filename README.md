@@ -14,7 +14,7 @@ y se aparta si cambias la luz a mano.
 - Los datos de tu Shelly (modo cloud):
   - **Server** y **Auth key**: app Shelly > Ajustes de usuario > *Authorization cloud key*.
   - **Device ID**: en la información del dispositivo.
-- Un token inventado de 16 caracteres o más (p. ej. `openssl rand -hex 32`).
+- Una contraseña de 6 caracteres o más para el dashboard (evita las típicas como `123456`).
 
 > La *Auth key* permite controlar todos tus Shelly. No la compartas ni la subas a git.
 
@@ -24,7 +24,7 @@ despliega el Worker y activa el cron. No hay que editar ningún archivo.
 
 | Campo | Qué poner |
 |---|---|
-| `API_TOKEN` | Tu token inventado |
+| `API_TOKEN` | Tu contraseña |
 | `SHELLY_SERVER`, `SHELLY_AUTH_KEY`, `SHELLY_DEVICE_ID` | Datos de Shelly Cloud |
 | `SHELLY_LOCAL_URL`, `SHELLY_PASSWORD`, `CF_ACCESS_*` | `-` si usas modo cloud |
 
@@ -43,7 +43,8 @@ ejecutar un ciclo o volver a automático tras un cambio manual.
 ### Si algo falla
 | Síntoma | Causa probable |
 |---|---|
-| `503 API_TOKEN sin configurar...` | Token de ejemplo o de menos de 16 caracteres |
+| `503 API_TOKEN sin configurar...` | Contraseña de ejemplo o de menos de 6 caracteres |
+| `429 demasiados intentos` | Más de 20 llamadas en un minuto; espera un poco |
 | `401 no autorizado` | El token de la cabecera no coincide |
 | `sin-ubicacion` | Guarda la ubicación en el dashboard |
 | `Falta la variable ...` | Secreto sin rellenar o con `-` en un campo necesario |

@@ -126,7 +126,7 @@ export const CLIENT_JS = `
     try {
       await task();
     } catch (error) {
-      if (error.status === 401) logout("Token incorrecto.");
+      if (error.status === 401) logout("Contraseña incorrecta.");
       else say(error.message);
     } finally {
       if (button) button.disabled = false;
@@ -201,7 +201,6 @@ export const CLIENT_JS = `
   var saved = store(session) || store(local);
   if (saved) {
     token = saved;
-    $("remember").checked = Boolean(store(local));
     guard(null, open);
   }
 })();

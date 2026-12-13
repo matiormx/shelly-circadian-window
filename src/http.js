@@ -14,7 +14,7 @@ const json = (body, status = 200) =>
 
 /** Rechaza tokens vacíos, cortos o dejados con el valor de ejemplo. */
 export function isStrongToken(token) {
-  return typeof token === "string" && token.length >= 16 && !/^cambia/i.test(token);
+  return typeof token === "string" && token.length >= 6 && !/^cambia/i.test(token);
 }
 
 async function authorized(request, env) {
@@ -80,7 +80,13 @@ export async function handleRequest(request, env) {
   }
 
   if (!isStrongToken(env.API_TOKEN)) {
-    return json({ error: "API_TOKEN sin configurar, de ejemplo o con menos de 16 caracteres" }, 503);
+    return json({ error: "API_TOKEN sin configurar, de ejemplo o con menos de 6 caracteres" }, 503);
+  }
+  // Frena la fuerza bruta: se cuenta cada llamada a la API, acierte o no el token.
+  if (env.LOGIN_LIMIT) {
+    const key = request.headers.get("CF-Connecting-IP") || "local";
+    const { success } = await env.LOGIN_LIMIT.limit({ key });
+    if (!success) return json({ error: "demasiados intentos, espera un minuto" }, 429);
   }
   if (!(await authorized(request, env))) return json({ error: "no autorizado" }, 401);
 
